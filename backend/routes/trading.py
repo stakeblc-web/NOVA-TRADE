@@ -177,9 +177,12 @@ async def get_bot_status(terminal_id: str, current_user: User = Depends(get_curr
             for e in news_filter.upcoming_events[:5]
         ]
     
+    # Use WebSocket tracker for connection status
+    from routes.websocket import is_terminal_connected
+    
     return {
         "bot_active": settings.is_bot_active,
-        "bridge_connected": manager.is_bridge_connected(terminal_id),
+        "bridge_connected": is_terminal_connected(terminal_id),
         "current_session": current_session.value,
         "trading_mode": trading_engine.get_trading_mode(current_session, 10.0).value,
         "daily_stats": {
