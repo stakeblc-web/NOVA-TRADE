@@ -236,15 +236,18 @@ backend:
 
   - task: "MT5 Bridge Download API"
     implemented: true
-    working: "NA"
+    working: true
     file: "routes/downloads.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "NEW: Added /api/download/mt5-bridge endpoint to download the MT5 Bridge ZIP file with all required files (mt5_bridge_app.py, requirements.txt, config.json, build_exe.bat, README.md)"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: MT5 Bridge download working perfectly. GET /api/download/mt5-bridge returns ZIP file (8508 bytes) with all 5 required files: mt5_bridge_app.py, requirements.txt, config.json, build_exe.bat, README.md. Correct content-type (application/zip) and filename (XAUBot_MT5_Bridge.zip). No authentication required as expected."
 
 frontend:
   - task: "Sign Up Page with API"
