@@ -46,6 +46,8 @@ const Dashboard = () => {
   const [performance, setPerformance] = useState<any>(null);
   const [upcomingNews, setUpcomingNews] = useState<any[]>([]);
   const [isBotStarting, setIsBotStarting] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState<any>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   // Load data
   useEffect(() => {
