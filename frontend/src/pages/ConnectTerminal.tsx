@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { TrendingUp, Server, CheckCircle2, Loader2, Download, Copy, AlertCircle } from 'lucide-react';
+import { TrendingUp, Server, CheckCircle2, Loader2, Download, Copy, AlertCircle, Wifi, WifiOff, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,17 +10,18 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import api from '@/services/api';
 
-type Stage = 'form' | 'connecting' | 'success' | 'bridge-info';
+type Stage = 'loading' | 'connected' | 'form' | 'connecting' | 'success' | 'bridge-info';
 
 const ConnectTerminal = () => {
-  const [stage, setStage] = useState<Stage>('form');
+  const [stage, setStage] = useState<Stage>('loading');
   const [progress, setProgress] = useState(0);
-  const [server, setServer] = useState('');
-  const [loginId, setLoginId] = useState('');
+  const [server, setServer] = useState('Exness-MT5Trial16');
+  const [loginId, setLoginId] = useState('261865470');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [bridgeInfo, setBridgeInfo] = useState<{ terminal_id: string; bridge_token: string } | null>(null);
   const [existingTerminals, setExistingTerminals] = useState<any[]>([]);
+  const [selectedTerminal, setSelectedTerminal] = useState<any>(null);
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -37,16 +38,17 @@ const ConnectTerminal = () => {
     try {
       const terminals = await api.getTerminals();
       setExistingTerminals(terminals);
-      // If user has connected terminal, go to dashboard
+      
       if (terminals.length > 0) {
-        // Check if any terminal is connected
-        const connected = terminals.find(t => t.connection_status === 'connected');
-        if (connected) {
-          navigate('/dashboard');
-        }
+        // User already has a terminal - show connected view
+        setSelectedTerminal(terminals[0]);
+        setStage('connected');
+      } else {
+        setStage('form');
       }
     } catch (error) {
       console.error('Failed to load terminals:', error);
+      setStage('form');
     }
   };
 
@@ -59,7 +61,6 @@ const ConnectTerminal = () => {
     setProgress(0);
     
     try {
-      // Animate progress
       const progressInterval = setInterval(() => {
         setProgress(prev => Math.min(prev + 10, 90));
       }, 200);
@@ -94,6 +95,35 @@ const ConnectTerminal = () => {
     }
   };
 
+  const handleDisconnect = async () => {
+    if (!selectedTerminal) return;
+    
+    try {
+      await api.disconnectTerminal(selectedTerminal.id);
+      toast({ title: 'Terminal disconnected' });
+      setSelectedTerminal(null);
+      setExistingTerminals([]);
+      setStage('form');
+    } catch (error: any) {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    }
+  };
+
+  const handleGetBridgeToken = async () => {
+    if (!selectedTerminal) return;
+    
+    try {
+      const data = await api.getBridgeToken(selectedTerminal.id);
+      setBridgeInfo({
+        terminal_id: data.terminal_id,
+        bridge_token: data.bridge_token
+      });
+      setStage('bridge-info');
+    } catch (error: any) {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    }
+  };
+
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
     toast({ title: 'Copied!', description: `${label} copied to clipboard` });
@@ -102,6 +132,15 @@ const ConnectTerminal = () => {
   const goToDashboard = () => {
     navigate('/dashboard');
   };
+
+  // Loading state
+  if (stage === 'loading') {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-primary animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4 relative">
@@ -117,12 +156,99 @@ const ConnectTerminal = () => {
           <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
             <Server className="w-8 h-8 text-primary" />
           </div>
-          <h1 className="text-2xl font-bold">Connect MT5 Terminal</h1>
-          <p className="text-muted-foreground text-sm mt-1">Link your MetaTrader 5 account to start auto-trading</p>
+          <h1 className="text-2xl font-bold">
+            {stage === 'connected' ? 'MT5 Terminal Connected' : 'Connect MT5 Terminal'}
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            {stage === 'connected' 
+              ? 'Your MT5 account is registered. Download the bridge to start trading.' 
+              : 'Link your MetaTrader 5 account to start auto-trading'}
+          </p>
         </div>
         
         <div className="glass-card-gold p-8 rounded-2xl">
           <AnimatePresence mode="wait">
+            
+            {/* ALREADY CONNECTED STATE */}
+            {stage === 'connected' && selectedTerminal && (
+              <motion.div key="connected" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+                <div className="text-center">
+                  <motion.div 
+                    initial={{ scale: 0 }} 
+                    animate={{ scale: 1 }} 
+                    transition={{ type: 'spring', stiffness: 200 }}
+                  >
+                    <CheckCircle2 className="w-16 h-16 text-green mx-auto mb-4" />
+                  </motion.div>
+                  <h2 className="text-xl font-bold">Terminal Registered</h2>
+                </div>
+                
+                {/* Terminal Info */}
+                <div className="glass-card p-4 rounded-xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Account ID</span>
+                    <span className="font-mono font-medium">{selectedTerminal.account_id}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Server</span>
+                    <span className="font-mono">{selectedTerminal.server}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Connection Status</span>
+                    <div className={`flex items-center gap-1.5 px-2 py-1 rounded-full ${
+                      selectedTerminal.connection_status === 'connected' 
+                        ? 'bg-green/20 text-green' 
+                        : 'bg-yellow-500/20 text-yellow-500'
+                    }`}>
+                      {selectedTerminal.connection_status === 'connected' ? (
+                        <Wifi className="w-3 h-3" />
+                      ) : (
+                        <WifiOff className="w-3 h-3" />
+                      )}
+                      <span className="text-xs font-medium capitalize">
+                        {selectedTerminal.connection_status === 'connected' ? 'Bridge Online' : 'Awaiting Bridge'}
+                      </span>
+                    </div>
+                  </div>
+                  {selectedTerminal.account_balance > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-muted-foreground">Balance</span>
+                      <span className="font-medium text-green">${selectedTerminal.account_balance.toLocaleString()}</span>
+                    </div>
+                  )}
+                </div>
+                
+                {/* Actions */}
+                <div className="space-y-3">
+                  <Button 
+                    className="w-full bg-primary text-primary-foreground"
+                    onClick={goToDashboard}
+                  >
+                    Go to Dashboard
+                  </Button>
+                  
+                  <Button 
+                    variant="outline"
+                    className="w-full"
+                    onClick={handleGetBridgeToken}
+                  >
+                    <Download className="w-4 h-4 mr-2" />
+                    Download Bridge / Get Token
+                  </Button>
+                  
+                  <Button 
+                    variant="ghost"
+                    className="w-full text-red hover:text-red hover:bg-red/10"
+                    onClick={handleDisconnect}
+                  >
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Disconnect Terminal
+                  </Button>
+                </div>
+              </motion.div>
+            )}
+            
+            {/* NEW CONNECTION FORM */}
             {stage === 'form' && (
               <motion.form key="form" onSubmit={handleConnect} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-5">
                 <div>
@@ -165,26 +291,10 @@ const ConnectTerminal = () => {
                 >
                   {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Connect Terminal'}
                 </Button>
-                
-                {existingTerminals.length > 0 && (
-                  <div className="pt-4 border-t border-border/50">
-                    <p className="text-sm text-muted-foreground mb-2">Or continue with existing terminal:</p>
-                    {existingTerminals.map(t => (
-                      <Button
-                        key={t.id}
-                        variant="outline"
-                        className="w-full justify-start mb-2"
-                        onClick={() => navigate('/dashboard')}
-                      >
-                        <Server className="w-4 h-4 mr-2" />
-                        {t.account_id} - {t.server}
-                      </Button>
-                    ))}
-                  </div>
-                )}
               </motion.form>
             )}
             
+            {/* CONNECTING STATE */}
             {stage === 'connecting' && (
               <motion.div key="connecting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-center py-8 space-y-6">
                 <Loader2 className="w-12 h-12 text-primary animate-spin mx-auto" />
@@ -197,29 +307,31 @@ const ConnectTerminal = () => {
               </motion.div>
             )}
             
+            {/* BRIDGE INFO STATE */}
             {stage === 'bridge-info' && bridgeInfo && (
               <motion.div key="bridge-info" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
                 <div className="text-center">
                   <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 200 }}>
                     <CheckCircle2 className="w-16 h-16 text-green mx-auto mb-4" />
                   </motion.div>
-                  <h2 className="text-xl font-bold">Terminal Registered!</h2>
-                  <p className="text-sm text-muted-foreground mt-1">Now download and run the MT5 Bridge</p>
+                  <h2 className="text-xl font-bold">Terminal Ready!</h2>
+                  <p className="text-sm text-muted-foreground mt-1">Download and run the MT5 Bridge</p>
                 </div>
                 
+                {/* Download Section */}
                 <div className="glass-card p-4 rounded-xl space-y-4">
                   <div className="flex items-start gap-2">
                     <AlertCircle className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
                     <div className="text-sm">
                       <p className="font-medium">Important: Install MT5 Bridge</p>
-                      <p className="text-muted-foreground">Download and run the bridge application on your Windows PC where MT5 is installed. The bridge connects your MT5 to our servers.</p>
+                      <p className="text-muted-foreground">Download and run the bridge on your Windows PC with MT5 installed.</p>
                     </div>
                   </div>
                   
                   <a 
                     href="/XAUBot_MT5_Bridge.zip" 
                     download
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-primary text-primary hover:bg-primary/10 transition-colors"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground font-medium hover:bg-primary/90 transition-colors"
                   >
                     <Download className="w-4 h-4" />
                     Download MT5 Bridge (Windows)
@@ -229,19 +341,20 @@ const ConnectTerminal = () => {
                     <p className="font-medium">Quick Setup:</p>
                     <ol className="list-decimal list-inside space-y-1">
                       <li>Extract the ZIP file</li>
-                      <li>Install Python 3.10+ from python.org</li>
+                      <li>Install Python 3.10+ (python.org)</li>
                       <li>Run: <code className="bg-background px-1 rounded">pip install -r requirements.txt</code></li>
                       <li>Run: <code className="bg-background px-1 rounded">python mt5_bridge_app.py</code></li>
-                      <li>Enter your Terminal ID and Token when prompted</li>
+                      <li>Enter Terminal ID and Token below</li>
                     </ol>
                   </div>
                 </div>
                 
+                {/* Credentials */}
                 <div className="space-y-3">
                   <div>
                     <Label className="text-xs text-muted-foreground">Terminal ID</Label>
                     <div className="flex gap-2 mt-1">
-                      <Input value={bridgeInfo.terminal_id} readOnly className="bg-secondary/30 text-sm" />
+                      <Input value={bridgeInfo.terminal_id} readOnly className="bg-secondary/30 text-sm font-mono" />
                       <Button 
                         variant="outline" 
                         size="icon"
@@ -252,9 +365,9 @@ const ConnectTerminal = () => {
                     </div>
                   </div>
                   <div>
-                    <Label className="text-xs text-muted-foreground">Bridge Token (Keep Secret)</Label>
+                    <Label className="text-xs text-muted-foreground">Bridge Token (Keep Secret!)</Label>
                     <div className="flex gap-2 mt-1">
-                      <Input value={bridgeInfo.bridge_token} readOnly className="bg-secondary/30 text-sm" type="password" />
+                      <Input value={bridgeInfo.bridge_token} readOnly className="bg-secondary/30 text-sm font-mono" />
                       <Button 
                         variant="outline" 
                         size="icon"
@@ -266,6 +379,7 @@ const ConnectTerminal = () => {
                   </div>
                 </div>
                 
+                {/* Actions */}
                 <div className="pt-4 space-y-3">
                   <Button 
                     className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
@@ -274,7 +388,7 @@ const ConnectTerminal = () => {
                     Continue to Dashboard
                   </Button>
                   <p className="text-xs text-center text-muted-foreground">
-                    You can start the bridge later. The dashboard will show when your MT5 is connected.
+                    The dashboard will show "CONNECTED" when your bridge is running.
                   </p>
                 </div>
               </motion.div>
