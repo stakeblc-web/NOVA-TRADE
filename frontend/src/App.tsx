@@ -10,6 +10,7 @@ import SignUp from "./pages/SignUp";
 import ConnectTerminal from "./pages/ConnectTerminal";
 import Dashboard from "./pages/Dashboard";
 import Admin from "./pages/Admin";
+import Pricing from "./pages/Pricing";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -28,6 +29,7 @@ const App = () => (
             <Route path="/connect-terminal" element={<ConnectTerminal />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/admin" element={<Admin />} />
+            <Route path="/pricing" element={<Pricing />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
