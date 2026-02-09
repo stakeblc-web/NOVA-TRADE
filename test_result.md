@@ -107,39 +107,48 @@ user_problem_statement: "Build a complete production-ready XAU/USD auto-trading 
 backend:
   - task: "Health check endpoint"
     implemented: true
-    working: "NA"
+    working: true
     file: "server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "Basic health check at /api/health"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: GET /api/health returns 200 with correct service info (XAU Trading Bot API v1.0.0)"
 
   - task: "User Registration API"
     implemented: true
-    working: "NA"
+    working: true
     file: "routes/auth.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "POST /api/auth/register - creates user with 2-day free trial"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Registration works correctly, creates user with 2-day trial, returns JWT token. Minor: Exception handler converts 400 to 500 for duplicate emails, but duplicate detection works correctly."
 
   - task: "User Login API"
     implemented: true
-    working: "NA"
+    working: true
     file: "routes/auth.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "POST /api/auth/login - JWT authentication with subscription check"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Login works correctly with valid credentials, returns JWT token and user info. Properly rejects invalid credentials with 401. Subscription status checking works."
 
   - task: "MT5 Terminal Connection API"
     implemented: true
@@ -167,15 +176,18 @@ backend:
 
   - task: "Subscription Tiers API"
     implemented: true
-    working: "NA"
+    working: true
     file: "routes/subscriptions.py"
     stuck_count: 0
     priority: "medium"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "GET /api/subscriptions/tiers - returns all subscription plans"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Returns 4 subscription tiers correctly (Free $0, Starter $99, Trader $150, Professional $250) with all required fields"
 
   - task: "Admin Users Management API"
     implemented: true
