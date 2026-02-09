@@ -18,10 +18,18 @@ class AuthService:
         self.access_token_expire = int(os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", 1440))
 
     def verify_password(self, plain_password: str, hashed_password: str) -> bool:
-        return pwd_context.verify(plain_password, hashed_password)
+        """Verify password using SHA-256 with salt"""
+        if ':' not in hashed_password:
+            return False
+        salt, stored_hash = hashed_password.split(':', 1)
+        computed_hash = hashlib.sha256((salt + plain_password).encode()).hexdigest()
+        return computed_hash == stored_hash
 
     def get_password_hash(self, password: str) -> str:
-        return pwd_context.hash(password)
+        """Hash password using SHA-256 with random salt"""
+        salt = secrets.token_hex(16)
+        password_hash = hashlib.sha256((salt + password).encode()).hexdigest()
+        return f"{salt}:{password_hash}"
 
     def create_access_token(self, data: dict, expires_delta: Optional[timedelta] = None) -> str:
         to_encode = data.copy()
