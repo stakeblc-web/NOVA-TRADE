@@ -280,6 +280,241 @@ class BackendTester:
             print(f"❌ Unauthorized access test failed - Error: {str(e)}")
             return False
 
+    def test_mt5_bridge_download(self):
+        """Test GET /api/download/mt5-bridge endpoint"""
+        print("\n🔍 Testing MT5 Bridge Download...")
+        try:
+            response = self.session.get(f"{self.base_url}/download/mt5-bridge", timeout=30)
+            
+            if response.status_code == 200:
+                # Check if it's a ZIP file
+                content_type = response.headers.get('content-type', '')
+                content_disposition = response.headers.get('content-disposition', '')
+                
+                if 'application/zip' in content_type and 'XAUBot_MT5_Bridge.zip' in content_disposition:
+                    # Check ZIP content
+                    import zipfile
+                    import io
+                    
+                    zip_buffer = io.BytesIO(response.content)
+                    with zipfile.ZipFile(zip_buffer, 'r') as zip_file:
+                        file_list = zip_file.namelist()
+                        required_files = [
+                            "mt5_bridge_app.py",
+                            "requirements.txt", 
+                            "config.json",
+                            "build_exe.bat",
+                            "README.md"
+                        ]
+                        
+                        missing_files = [f for f in required_files if f not in file_list]
+                        
+                        if not missing_files:
+                            print("✅ MT5 Bridge download successful")
+                            print(f"   ZIP contains all required files: {len(file_list)} files")
+                            print(f"   File size: {len(response.content)} bytes")
+                            return True
+                        else:
+                            print(f"❌ MT5 Bridge download failed - missing files: {missing_files}")
+                            print(f"   Found files: {file_list}")
+                            return False
+                else:
+                    print(f"❌ MT5 Bridge download failed - wrong content type or filename")
+                    print(f"   Content-Type: {content_type}")
+                    print(f"   Content-Disposition: {content_disposition}")
+                    return False
+            else:
+                print(f"❌ MT5 Bridge download failed - Status: {response.status_code}")
+                print(f"   Response: {response.text}")
+                return False
+                
+        except Exception as e:
+            print(f"❌ MT5 Bridge download failed - Error: {str(e)}")
+            return False
+
+    def test_terminal_connect(self):
+        """Test POST /api/terminals/connect endpoint"""
+        print("\n🔍 Testing Terminal Connection...")
+        try:
+            if not self.auth_token:
+                print("❌ No auth token available - skipping test")
+                return False
+                
+            payload = {
+                "account_id": self.mt5_account_id,
+                "server": self.mt5_server,
+                "password": self.mt5_password
+            }
+            
+            headers = {"Authorization": f"Bearer {self.auth_token}"}
+            response = self.session.post(
+                f"{self.base_url}/terminals/connect",
+                json=payload,
+                headers=headers,
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "terminal_id" in data and "bridge_token" in data:
+                    self.terminal_id = data["terminal_id"]
+                    self.bridge_token = data["bridge_token"]
+                    print("✅ Terminal connection successful")
+                    print(f"   Terminal ID: {self.terminal_id}")
+                    print(f"   Message: {data.get('message')}")
+                    print(f"   Bridge URL: {data.get('bridge_url')}")
+                    return True
+                else:
+                    print(f"❌ Terminal connection failed - missing required fields: {data}")
+                    return False
+            else:
+                print(f"❌ Terminal connection failed - Status: {response.status_code}")
+                print(f"   Response: {response.text}")
+                return False
+                
+        except Exception as e:
+            print(f"❌ Terminal connection failed - Error: {str(e)}")
+            return False
+
+    def test_get_terminals(self):
+        """Test GET /api/terminals endpoint"""
+        print("\n🔍 Testing Get Terminals...")
+        try:
+            if not self.auth_token:
+                print("❌ No auth token available - skipping test")
+                return False
+                
+            headers = {"Authorization": f"Bearer {self.auth_token}"}
+            response = self.session.get(
+                f"{self.base_url}/terminals",
+                headers=headers,
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                if isinstance(data, list):
+                    print("✅ Get terminals successful")
+                    print(f"   Found {len(data)} terminal(s)")
+                    for terminal in data:
+                        print(f"   - Account: {terminal.get('account_id')} | Status: {terminal.get('connection_status')}")
+                    return True
+                else:
+                    print(f"❌ Get terminals failed - expected list, got: {type(data)}")
+                    return False
+            else:
+                print(f"❌ Get terminals failed - Status: {response.status_code}")
+                print(f"   Response: {response.text}")
+                return False
+                
+        except Exception as e:
+            print(f"❌ Get terminals failed - Error: {str(e)}")
+            return False
+
+    def test_get_bridge_token(self):
+        """Test GET /api/terminals/{id}/bridge-token endpoint"""
+        print("\n🔍 Testing Get Bridge Token...")
+        try:
+            if not self.auth_token or not self.terminal_id:
+                print("❌ No auth token or terminal ID available - skipping test")
+                return False
+                
+            headers = {"Authorization": f"Bearer {self.auth_token}"}
+            response = self.session.get(
+                f"{self.base_url}/terminals/{self.terminal_id}/bridge-token",
+                headers=headers,
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                if "terminal_id" in data and "bridge_token" in data:
+                    print("✅ Get bridge token successful")
+                    print(f"   Terminal ID: {data.get('terminal_id')}")
+                    print(f"   Account ID: {data.get('account_id')}")
+                    print(f"   Server: {data.get('server')}")
+                    return True
+                else:
+                    print(f"❌ Get bridge token failed - missing required fields: {data}")
+                    return False
+            else:
+                print(f"❌ Get bridge token failed - Status: {response.status_code}")
+                print(f"   Response: {response.text}")
+                return False
+                
+        except Exception as e:
+            print(f"❌ Get bridge token failed - Error: {str(e)}")
+            return False
+
+    def test_bot_control_start(self):
+        """Test POST /api/trading/bot/control with start action (should fail - bridge not connected)"""
+        print("\n🔍 Testing Bot Control Start (Expected to fail)...")
+        try:
+            if not self.auth_token or not self.terminal_id:
+                print("❌ No auth token or terminal ID available - skipping test")
+                return False
+                
+            payload = {
+                "terminal_id": self.terminal_id,
+                "action": "start"
+            }
+            
+            headers = {"Authorization": f"Bearer {self.auth_token}"}
+            response = self.session.post(
+                f"{self.base_url}/trading/bot/control",
+                json=payload,
+                headers=headers,
+                timeout=10
+            )
+            
+            # This should fail with 400 because bridge is not connected
+            if response.status_code == 400:
+                data = response.json()
+                if "bridge" in data.get("detail", "").lower():
+                    print("✅ Bot control correctly failed - bridge not connected")
+                    print(f"   Error message: {data.get('detail')}")
+                    return True
+                else:
+                    print(f"❌ Bot control failed with wrong error: {data.get('detail')}")
+                    return False
+            else:
+                print(f"❌ Bot control test failed - Expected 400, got {response.status_code}")
+                print(f"   Response: {response.text}")
+                return False
+                
+        except Exception as e:
+            print(f"❌ Bot control test failed - Error: {str(e)}")
+            return False
+
+    def test_disconnect_terminal(self):
+        """Test DELETE /api/terminals/{id} endpoint"""
+        print("\n🔍 Testing Terminal Disconnect...")
+        try:
+            if not self.auth_token or not self.terminal_id:
+                print("❌ No auth token or terminal ID available - skipping test")
+                return False
+                
+            headers = {"Authorization": f"Bearer {self.auth_token}"}
+            response = self.session.delete(
+                f"{self.base_url}/terminals/{self.terminal_id}",
+                headers=headers,
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                print("✅ Terminal disconnect successful")
+                print(f"   Message: {data.get('message')}")
+                return True
+            else:
+                print(f"❌ Terminal disconnect failed - Status: {response.status_code}")
+                print(f"   Response: {response.text}")
+                return False
+                
+        except Exception as e:
+            print(f"❌ Terminal disconnect failed - Error: {str(e)}")
+            return False
+
     def _cleanup_test_user(self):
         """Helper to clean up test user if exists"""
         try:
