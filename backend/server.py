@@ -100,6 +100,7 @@ api_router.include_router(trading.router)
 api_router.include_router(admin.router)
 api_router.include_router(subscriptions.router)
 api_router.include_router(websocket.router)
+api_router.include_router(downloads.router)
 
 # Include the router in the main app
 app.include_router(api_router)
