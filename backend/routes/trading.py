@@ -73,8 +73,10 @@ async def control_bot(request: BotControlRequest, current_user: User = Depends(g
             detail="Your subscription has expired. Please renew to continue trading."
         )
     
-    # Check bridge connection
-    if request.action == "start" and not manager.is_bridge_connected(request.terminal_id):
+    # Check bridge connection using WebSocket tracker
+    from routes.websocket import is_terminal_connected, send_to_bridge
+    
+    if request.action == "start" and not is_terminal_connected(request.terminal_id):
         raise HTTPException(
             status_code=400,
             detail="MT5 Bridge is not connected. Please ensure the bridge application is running."
