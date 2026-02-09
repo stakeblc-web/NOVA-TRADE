@@ -386,7 +386,7 @@ class BackendTester:
                 
             headers = {"Authorization": f"Bearer {self.auth_token}"}
             response = self.session.get(
-                f"{self.base_url}/terminals",
+                f"{self.base_url}/terminals/",
                 headers=headers,
                 timeout=10
             )
