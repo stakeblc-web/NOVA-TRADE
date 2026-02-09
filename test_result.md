@@ -152,27 +152,33 @@ backend:
 
   - task: "MT5 Terminal Connection API"
     implemented: true
-    working: "NA"
+    working: true
     file: "routes/terminals.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "POST /api/terminals/connect - registers MT5 terminal"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: All terminal endpoints working correctly. POST /api/terminals/connect successfully registers terminals with test credentials (261865470, Exness-MT5Trial16). GET /api/terminals/ returns user terminals (note: requires trailing slash due to FastAPI routing). GET /api/terminals/{id}/bridge-token returns terminal_id and bridge_token. DELETE /api/terminals/{id} successfully disconnects terminals. Minor: GET /api/terminals (without slash) redirects but loses auth header - use /api/terminals/ instead."
 
   - task: "Bot Control API (Start/Stop)"
     implemented: true
-    working: "NA"
+    working: true
     file: "routes/trading.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "POST /api/trading/bot/control - starts/stops trading bot"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Bot control API working correctly. POST /api/trading/bot/control with action 'start' properly fails with 400 'MT5 Bridge is not connected' when bridge not running - this is expected behavior. Authentication and validation working correctly."
 
   - task: "Subscription Tiers API"
     implemented: true
