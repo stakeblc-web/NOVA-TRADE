@@ -224,6 +224,21 @@ backend:
       - working: "NA"
         agent: "main"
         comment: "WebSocket for real-time bridge and user connections"
+      - working: "NA"
+        agent: "main"
+        comment: "FIXED: Updated websocket.py with proper heartbeat handling (5s interval, 15s timeout), duplicate connection prevention, and real-time status updates to frontend"
+
+  - task: "MT5 Bridge Download API"
+    implemented: true
+    working: "NA"
+    file: "routes/downloads.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "NEW: Added /api/download/mt5-bridge endpoint to download the MT5 Bridge ZIP file with all required files (mt5_bridge_app.py, requirements.txt, config.json, build_exe.bat, README.md)"
 
 frontend:
   - task: "Sign Up Page with API"
