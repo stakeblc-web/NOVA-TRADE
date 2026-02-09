@@ -120,7 +120,7 @@ async def control_bot(request: BotControlRequest, current_user: User = Depends(g
         )
         
         # Notify bridge to start trading
-        await manager.send_to_bridge(request.terminal_id, {
+        await send_to_bridge(request.terminal_id, {
             "type": "bot_control",
             "action": "start",
             "settings": settings.dict()
@@ -141,7 +141,7 @@ async def control_bot(request: BotControlRequest, current_user: User = Depends(g
             {"is_bot_active": False}
         )
         
-        await manager.send_to_bridge(request.terminal_id, {
+        await send_to_bridge(request.terminal_id, {
             "type": "bot_control",
             "action": "stop"
         })
