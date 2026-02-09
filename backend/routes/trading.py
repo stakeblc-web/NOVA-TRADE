@@ -245,7 +245,7 @@ async def get_performance(terminal_id: str, current_user: User = Depends(get_cur
 
 @router.get("/analysis/{terminal_id}", response_model=dict)
 async def get_ai_analysis(terminal_id: str, current_user: User = Depends(get_current_user)):
-    """Get AI market analysis"""
+    """Get AI market analysis with full confluence factor scoring"""
     # Get latest market data from terminal
     terminal = await db.terminals.find_one({
         "id": terminal_id,
@@ -255,19 +255,121 @@ async def get_ai_analysis(terminal_id: str, current_user: User = Depends(get_cur
     if not terminal:
         raise HTTPException(status_code=404, detail="Terminal not found")
     
-    # Get cached market data or use defaults
+    # Get cached market data
     market_data = await db.market_data.find_one({"terminal_id": terminal_id})
     
     if not market_data:
-        # Return placeholder if no data
         return {
             "analysis": "Waiting for market data from MT5 bridge. Please ensure the bridge is connected.",
             "timestamp": datetime.utcnow().isoformat(),
-            "success": False
+            "success": False,
+            "confluence_score": 0,
+            "recommendation": "WAIT"
         }
     
-    analysis = await ai_analyzer.analyze_market_conditions(market_data)
-    return analysis
+    # Build comprehensive market data for AI analysis
+    candles = market_data.get("candles", [])
+    indicators = {
+        "current_price": market_data.get("current_price", market_data.get("bid", 0)),
+        "bid": market_data.get("bid", 0),
+        "ask": market_data.get("ask", 0),
+        "spread": market_data.get("spread", 0),
+        "rsi": market_data.get("rsi", 50),
+        "macd": market_data.get("macd", 0),
+        "macd_signal": market_data.get("macd_signal", 0),
+        "macd_histogram": market_data.get("macd_histogram", 0),
+        "atr": market_data.get("atr", 10),
+        "bb_upper": market_data.get("bb_upper", 0),
+        "bb_lower": market_data.get("bb_lower", 0),
+        "bb_width": market_data.get("bb_width", 0),
+        "ema_20": market_data.get("ema_20", 0),
+        "ema_50": market_data.get("ema_50", 0),
+        "ema_200": market_data.get("ema_200", 0),
+        "session": trading_engine.get_current_session().value,
+        "volatility_level": "High" if market_data.get("atr", 0) > 15 else "Medium" if market_data.get("atr", 0) > 8 else "Low",
+        "candles": candles[-10:] if candles else []
+    }
+    
+    # Get AI analysis
+    analysis = await ai_analyzer.analyze_market_conditions(indicators)
+    
+    # Calculate confluence score locally for immediate feedback
+    confluence_info = calculate_local_confluence(indicators)
+    
+    return {
+        "success": True,
+        "analysis": analysis.get("analysis", ""),
+        "timestamp": datetime.utcnow().isoformat(),
+        "confluence_score": confluence_info["score"],
+        "confluence_factors": confluence_info["factors"],
+        "recommendation": confluence_info["recommendation"],
+        "current_session": indicators["session"],
+        "trading_mode": trading_engine.get_trading_mode(
+            trading_engine.get_current_session(), 
+            market_data.get("atr", 10)
+        ).value,
+        "indicators": {
+            "rsi": indicators["rsi"],
+            "macd_histogram": indicators["macd_histogram"],
+            "atr": indicators["atr"],
+            "current_price": indicators["current_price"]
+        }
+    }
+
+def calculate_local_confluence(indicators: dict) -> dict:
+    """Calculate confluence score locally for quick analysis"""
+    score = 0
+    factors = []
+    bullish = 0
+    bearish = 0
+    
+    rsi = indicators.get("rsi", 50)
+    macd_hist = indicators.get("macd_histogram", 0)
+    
+    # RSI
+    if rsi < 30:
+        score += 2
+        bullish += 2
+        factors.append(f"RSI oversold ({rsi:.1f})")
+    elif rsi > 70:
+        score += 2
+        bearish += 2
+        factors.append(f"RSI overbought ({rsi:.1f})")
+    elif rsi < 40:
+        score += 1
+        bullish += 1
+        factors.append(f"RSI approaching oversold ({rsi:.1f})")
+    elif rsi > 60:
+        score += 1
+        bearish += 1
+        factors.append(f"RSI approaching overbought ({rsi:.1f})")
+    
+    # MACD
+    if macd_hist > 0.5:
+        score += 1
+        bullish += 1
+        factors.append("MACD momentum bullish")
+    elif macd_hist < -0.5:
+        score += 1
+        bearish += 1
+        factors.append("MACD momentum bearish")
+    
+    # Determine recommendation
+    if score >= 4:
+        if bullish > bearish:
+            recommendation = "BUY"
+        elif bearish > bullish:
+            recommendation = "SELL"
+        else:
+            recommendation = "WAIT"
+    else:
+        recommendation = "WAIT"
+    
+    return {
+        "score": score,
+        "factors": factors,
+        "recommendation": recommendation
+    }
 
 @router.get("/news", response_model=dict)
 async def get_news_calendar(current_user: User = Depends(get_current_user)):
