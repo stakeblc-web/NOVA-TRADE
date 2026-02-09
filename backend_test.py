@@ -19,11 +19,18 @@ class BackendTester:
         self.session = requests.Session()
         self.auth_token = None
         self.admin_token = None
-        self.test_user_email = "testuser@xaubot.com"
+        self.test_user_email = f"testuser_{datetime.now().strftime('%Y%m%d_%H%M%S')}@xaubot.com"
         self.test_user_name = "Test User"
         self.test_user_password = "testpass123"
         self.admin_email = "admin@xaubot.com"
         self.admin_password = "admin123"
+        self.terminal_id = None
+        self.bridge_token = None
+        
+        # MT5 test credentials
+        self.mt5_account_id = "261865470"
+        self.mt5_server = "Exness-MT5Trial16"
+        self.mt5_password = "test123"
         
         print(f"Testing backend at: {self.base_url}")
         print("=" * 60)
