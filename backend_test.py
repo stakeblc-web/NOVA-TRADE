@@ -11,7 +11,7 @@ import os
 from datetime import datetime
 
 # Get backend URL from frontend .env
-BACKEND_URL = "https://trade-stack-check.preview.emergentagent.com/api"
+BACKEND_URL = "https://ai-trade-bot-21.preview.emergentagent.com/api"
 
 class BackendTester:
     def __init__(self):

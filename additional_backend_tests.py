@@ -6,7 +6,7 @@ Additional Backend Tests for Edge Cases
 import requests
 import json
 
-BACKEND_URL = "https://trade-stack-check.preview.emergentagent.com/api"
+BACKEND_URL = "https://ai-trade-bot-21.preview.emergentagent.com/api"
 
 def test_duplicate_registration():
     """Test registering with same email twice"""
