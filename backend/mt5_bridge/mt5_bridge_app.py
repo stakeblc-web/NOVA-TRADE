@@ -18,24 +18,11 @@ import logging
 import os
 import sys
 import threading
-import timerom datetime import datetime
+import time
+from datetime import datetime
 from pathlib import Path
-import winreg
-import ctypes
 
-try:
-    import MetaTrader5 as mt5
-    import websockets
-    from PIL import Image
-    import pystray
-    from pystray import MenuItem as item
-    from win10toast import ToastNotifier
-except ImportError as e:
-    print(f"Missing package: {e}")
-    print("Please install: pip install -r requirements.txt")
-    sys.exit(1)
-
-# Setup logging
+# Setup logging first
 log_dir = Path.home() / "XAUBot"
 log_dir.mkdir(exist_ok=True)
 log_file = log_dir / "bridge.log"
@@ -57,7 +44,7 @@ CONFIG_FILE = log_dir / "config.json"
 DEFAULT_CONFIG = {
     "terminal_id": "",
     "bridge_token": "",
-    "server_url": "wss://jeltzz-m0cw8m-8001.preview.emergentagent.com/api/ws/bridge",
+    "server_url": "wss://your-server.com/api/ws/bridge",
     "mt5_login": 261865470,
     "mt5_password": "Mohyuddin@1107",
     "mt5_server": "Exness-MT5Trial16",
@@ -76,9 +63,22 @@ class MT5BridgeApp:
         self.is_connected_server = False
         self.ws = None
         self.icon = None
-        self.toaster = ToastNotifier()
         self.loop = None
         self.trading_engine = None
+        
+        # Try to import optional packages
+        try:
+            import MetaTrader5 as mt5
+            self.mt5 = mt5
+        except ImportError:
+            logger.warning("MetaTrader5 not installed - MT5 features disabled")
+            self.mt5 = None
+            
+        try:
+            from win10toast import ToastNotifier
+            self.toaster = ToastNotifier()
+        except ImportError:
+            self.toaster = None
         
     def load_config(self):
         """Load configuration from file or create default"""
@@ -86,7 +86,6 @@ class MT5BridgeApp:
             try:
                 with open(CONFIG_FILE, 'r') as f:
                     config = json.load(f)
-                    # Merge with defaults for any missing keys
                     return {**DEFAULT_CONFIG, **config}
             except:
                 pass
@@ -105,7 +104,6 @@ class MT5BridgeApp:
             Path.home() / 'AppData' / 'Roaming' / 'MetaQuotes' / 'Terminal',
             Path('C:/Program Files/MetaTrader 5'),
             Path('C:/Program Files/Exness MetaTrader 5'),
-            Path('C:/Program Files (x86)/MetaTrader 5'),
         ]
         
         for path in common_paths:
@@ -114,63 +112,66 @@ class MT5BridgeApp:
                 if terminal_exe.exists():
                     return str(path)
         
-        # Try to find from registry
-        try:
-            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\MetaQuotes\MT5')
-            path, _ = winreg.QueryValueEx(key, 'InstallPath')
-            winreg.CloseKey(key)
-            if Path(path).exists():
-                return path
-        except:
-            pass
-        
         return None
     
     def show_notification(self, title, message):
         """Show Windows notification"""
-        try:
-            self.toaster.show_toast(title, message, duration=5, threaded=True)
-        except:
-            pass
+        if self.toaster:
+            try:
+                self.toaster.show_toast(title, message, duration=5, threaded=True)
+            except:
+                pass
+        logger.info(f"Notification: {title} - {message}")
     
     def create_tray_icon(self):
         """Create system tray icon"""
-        # Create a simple icon (green/red based on status)
-        def create_icon_image(color):
-            img = Image.new('RGB', (64, 64), color)
-            return img
-        
-        def get_status_text(item):
-            mt5_status = "✓ MT5 Connected" if self.is_connected_mt5 else "✗ MT5 Disconnected"
-            server_status = "✓ Server Connected" if self.is_connected_server else "✗ Server Disconnected"
-            return f"{mt5_status}\n{server_status}"
-        
-        menu = pystray.Menu(
-            item('Status', get_status_text, enabled=False),
-            item('─' * 20, None, enabled=False),
-            item('Start Bridge', self.on_start),
-            item('Stop Bridge', self.on_stop),
-            item('─' * 20, None, enabled=False),
-            item('Configuration...', self.on_configure),
-            item('View Logs', self.on_view_logs),
-            item('─' * 20, None, enabled=False),
-            item('Exit', self.on_exit)
-        )
-        
-        self.icon = pystray.Icon(
-            'XAU Bot Bridge',
-            create_icon_image('red' if not self.is_connected_server else 'green'),
-            'XAU Bot MT5 Bridge',
-            menu
-        )
-        
-        return self.icon
+        try:
+            from PIL import Image
+            import pystray
+            from pystray import MenuItem as item
+            
+            def create_icon_image(color):
+                img = Image.new('RGB', (64, 64), color)
+                return img
+            
+            def get_status_text(item):
+                mt5_status = "✓ MT5 Connected" if self.is_connected_mt5 else "✗ MT5 Disconnected"
+                server_status = "✓ Server Connected" if self.is_connected_server else "✗ Server Disconnected"
+                return f"{mt5_status}\n{server_status}"
+            
+            menu = pystray.Menu(
+                item('Status', get_status_text, enabled=False),
+                item('─' * 20, None, enabled=False),
+                item('Start Bridge', self.on_start),
+                item('Stop Bridge', self.on_stop),
+                item('─' * 20, None, enabled=False),
+                item('Configuration...', self.on_configure),
+                item('View Logs', self.on_view_logs),
+                item('─' * 20, None, enabled=False),
+                item('Exit', self.on_exit)
+            )
+            
+            self.icon = pystray.Icon(
+                'XAU Bot Bridge',
+                create_icon_image('red' if not self.is_connected_server else 'green'),
+                'XAU Bot MT5 Bridge',
+                menu
+            )
+            
+            return self.icon
+        except ImportError:
+            logger.warning("pystray not installed - system tray disabled")
+            return None
     
     def update_icon(self):
         """Update tray icon based on connection status"""
         if self.icon:
-            color = 'green' if (self.is_connected_mt5 and self.is_connected_server) else 'red'
-            self.icon.icon = Image.new('RGB', (64, 64), color)
+            try:
+                from PIL import Image
+                color = 'green' if (self.is_connected_mt5 and self.is_connected_server) else 'red'
+                self.icon.icon = Image.new('RGB', (64, 64), color)
+            except:
+                pass
     
     def on_start(self, icon=None, item=None):
         """Start the bridge"""
@@ -184,12 +185,14 @@ class MT5BridgeApp:
     
     def on_configure(self, icon=None, item=None):
         """Open configuration dialog"""
-        # Launch configuration wizard
         self.show_config_wizard()
     
     def on_view_logs(self, icon=None, item=None):
         """Open log file"""
-        os.startfile(str(log_file))
+        if sys.platform == 'win32':
+            os.startfile(str(log_file))
+        else:
+            logger.info(f"Log file: {log_file}")
     
     def on_exit(self, icon=None, item=None):
         """Exit the application"""
@@ -200,12 +203,16 @@ class MT5BridgeApp:
     
     def show_config_wizard(self):
         """Show configuration wizard using tkinter"""
-        import tkinter as tk
-        from tkinter import ttk, messagebox
+        try:
+            import tkinter as tk
+            from tkinter import ttk, messagebox
+        except ImportError:
+            logger.error("tkinter not available for configuration wizard")
+            return
         
         root = tk.Tk()
         root.title('XAU Bot Bridge Configuration')
-        root.geometry('500x400')
+        root.geometry('500x450')
         root.resizable(False, False)
         
         # Style
@@ -247,27 +254,37 @@ class MT5BridgeApp:
         mt5_server_var = tk.StringVar(value=self.config.get('mt5_server', ''))
         ttk.Entry(frame, textvariable=mt5_server_var, width=40).grid(row=4, column=1, pady=5)
         
+        # Server URL
+        ttk.Label(frame, text='Server URL:').grid(row=5, column=0, sticky='w', pady=5)
+        server_url_var = tk.StringVar(value=self.config.get('server_url', ''))
+        ttk.Entry(frame, textvariable=server_url_var, width=40).grid(row=5, column=1, pady=5)
+        
         # Status label
         status_var = tk.StringVar(value='')
         status_label = ttk.Label(frame, textvariable=status_var, foreground='blue')
-        status_label.grid(row=5, column=0, columnspan=2, pady=10)
+        status_label.grid(row=6, column=0, columnspan=2, pady=10)
         
         def test_connection():
+            if not self.mt5:
+                status_var.set('✗ MetaTrader5 package not installed')
+                status_label.configure(foreground='red')
+                return
+                
             status_var.set('Testing MT5 connection...')
             root.update()
             
             try:
-                if mt5.initialize(
+                if self.mt5.initialize(
                     login=int(mt5_login_var.get()),
                     password=mt5_password_var.get(),
                     server=mt5_server_var.get()
                 ):
-                    info = mt5.account_info()
-                    mt5.shutdown()
+                    info = self.mt5.account_info()
+                    self.mt5.shutdown()
                     status_var.set(f'✓ Connected! Balance: ${info.balance:.2f}')
                     status_label.configure(foreground='green')
                 else:
-                    status_var.set(f'✗ Connection failed: {mt5.last_error()}')
+                    status_var.set(f'✗ Connection failed: {self.mt5.last_error()}')
                     status_label.configure(foreground='red')
             except Exception as e:
                 status_var.set(f'✗ Error: {str(e)}')
@@ -276,16 +293,17 @@ class MT5BridgeApp:
         def save_and_close():
             self.config['terminal_id'] = terminal_id_var.get()
             self.config['bridge_token'] = bridge_token_var.get()
-            self.config['mt5_login'] = int(mt5_login_var.get())
+            self.config['mt5_login'] = int(mt5_login_var.get()) if mt5_login_var.get() else 0
             self.config['mt5_password'] = mt5_password_var.get()
             self.config['mt5_server'] = mt5_server_var.get()
+            self.config['server_url'] = server_url_var.get()
             self.save_config()
             messagebox.showinfo('Success', 'Configuration saved!')
             root.destroy()
         
         # Buttons
         btn_frame = ttk.Frame(frame)
-        btn_frame.grid(row=6, column=0, columnspan=2, pady=20)
+        btn_frame.grid(row=7, column=0, columnspan=2, pady=20)
         
         ttk.Button(btn_frame, text='Test MT5 Connection', command=test_connection).pack(side='left', padx=5)
         ttk.Button(btn_frame, text='Save & Close', command=save_and_close).pack(side='left', padx=5)
@@ -295,21 +313,25 @@ class MT5BridgeApp:
     
     async def connect_mt5(self):
         """Initialize connection to MT5"""
+        if not self.mt5:
+            logger.error("MetaTrader5 package not available")
+            return False
+            
         logger.info("Connecting to MetaTrader 5...")
         
-        initialized = mt5.initialize(
+        initialized = self.mt5.initialize(
             login=self.config['mt5_login'],
             password=self.config['mt5_password'],
             server=self.config['mt5_server']
         )
         
         if not initialized:
-            error = mt5.last_error()
+            error = self.mt5.last_error()
             logger.error(f"MT5 initialization failed: {error}")
             self.is_connected_mt5 = False
             return False
         
-        info = mt5.account_info()
+        info = self.mt5.account_info()
         logger.info(f"MT5 connected: Account {info.login}, Balance: ${info.balance:.2f}")
         self.is_connected_mt5 = True
         self.update_icon()
@@ -318,6 +340,12 @@ class MT5BridgeApp:
     
     async def connect_server(self):
         """Connect to XAU Bot server via WebSocket"""
+        try:
+            import websockets
+        except ImportError:
+            logger.error("websockets package not installed")
+            return False
+            
         if not self.config['terminal_id'] or not self.config['bridge_token']:
             logger.error("Terminal ID or Bridge Token not configured")
             return False
@@ -365,9 +393,9 @@ class MT5BridgeApp:
         logger.info("XAU Bot MT5 Bridge Starting...")
         logger.info("="*50)
         
-        # Import and initialize trading engine
+        # Initialize trading engine
         from trading_engine import TradingEngine
-        self.trading_engine = TradingEngine(self.config)
+        self.trading_engine = TradingEngine(self.config, self.mt5)
         
         # Connect to MT5
         if not await self.connect_mt5():
@@ -377,7 +405,8 @@ class MT5BridgeApp:
         # Connect to server
         if not await self.connect_server():
             self.show_notification('XAU Bot', 'Failed to connect to server')
-            mt5.shutdown()
+            if self.mt5:
+                self.mt5.shutdown()
             return
         
         self.is_running = True
@@ -394,49 +423,50 @@ class MT5BridgeApp:
             self.is_running = False
             if self.ws:
                 await self.ws.close()
-            mt5.shutdown()
+            if self.mt5:
+                self.mt5.shutdown()
             logger.info("Bridge stopped")
     
     async def data_loop(self):
         """Loop for sending data to server"""
         while self.is_running:
             try:
-                # Send heartbeat
                 await self.send_message("heartbeat")
                 
-                # Get and send account info
-                info = mt5.account_info()
-                if info:
-                    await self.send_message("account_update", {
-                        "balance": info.balance,
-                        "equity": info.equity,
-                        "margin": info.margin,
-                        "free_margin": info.margin_free,
-                        "leverage": info.leverage,
-                        "currency": info.currency,
-                        "profit": info.profit
-                    })
-                
-                # Get and send price data
-                tick = mt5.symbol_info_tick(self.config['symbol'])
-                if tick:
-                    await self.send_message("price_update", {
-                        "symbol": self.config['symbol'],
-                        "bid": tick.bid,
-                        "ask": tick.ask,
-                        "spread": round((tick.ask - tick.bid) * 100, 1),
-                        "time": datetime.fromtimestamp(tick.time).isoformat(),
-                        "volume": tick.volume
-                    })
-                
-                # Get candles and indicators
-                candles = self.trading_engine.get_candles(100)
-                if candles:
-                    await self.send_message("candle_data", {"candles": candles})
+                if self.mt5:
+                    # Account info
+                    info = self.mt5.account_info()
+                    if info:
+                        await self.send_message("account_update", {
+                            "balance": info.balance,
+                            "equity": info.equity,
+                            "margin": info.margin,
+                            "free_margin": info.margin_free,
+                            "leverage": info.leverage,
+                            "currency": info.currency,
+                            "profit": info.profit
+                        })
                     
-                    indicators = self.trading_engine.calculate_all_indicators(candles)
-                    if indicators:
-                        await self.send_message("indicators", {"indicators": indicators})
+                    # Price data
+                    tick = self.mt5.symbol_info_tick(self.config['symbol'])
+                    if tick:
+                        await self.send_message("price_update", {
+                            "symbol": self.config['symbol'],
+                            "bid": tick.bid,
+                            "ask": tick.ask,
+                            "spread": round((tick.ask - tick.bid) * 100, 1),
+                            "time": datetime.fromtimestamp(tick.time).isoformat(),
+                            "volume": tick.volume
+                        })
+                    
+                    # Candles and indicators
+                    if self.trading_engine:
+                        candles = self.trading_engine.get_candles(100)
+                        if candles:
+                            await self.send_message("candle_data", {"candles": candles})
+                            indicators = self.trading_engine.calculate_all_indicators(candles)
+                            if indicators:
+                                await self.send_message("indicators", {"indicators": indicators})
                 
                 await asyncio.sleep(2)
                 
@@ -446,6 +476,8 @@ class MT5BridgeApp:
     
     async def message_loop(self):
         """Listen for server messages"""
+        import websockets
+        
         while self.is_running:
             try:
                 if self.ws:
@@ -467,14 +499,12 @@ class MT5BridgeApp:
         while self.is_running:
             try:
                 if self.trading_engine and self.trading_engine.is_bot_active:
-                    # Run trading analysis and execution
                     trade_signal = await self.trading_engine.analyze_and_trade()
-                    
                     if trade_signal:
-                        # Notify server about trade
-                        await self.send_message("trade_opened" if trade_signal['action'] == 'open' else "trade_closed", trade_signal)
+                        msg_type = "trade_opened" if trade_signal.get('action') == 'open' else "trade_closed"
+                        await self.send_message(msg_type, trade_signal)
                 
-                await asyncio.sleep(5)  # Check every 5 seconds
+                await asyncio.sleep(5)
                 
             except Exception as e:
                 logger.error(f"Trading loop error: {e}")
@@ -490,20 +520,23 @@ class MT5BridgeApp:
         elif msg_type == "bot_control":
             action = message.get("action")
             if action == "start":
-                self.trading_engine.is_bot_active = True
-                self.trading_engine.settings = message.get("settings", {})
-                logger.info(f"Bot started with settings: {self.trading_engine.settings}")
+                if self.trading_engine:
+                    self.trading_engine.is_bot_active = True
+                    self.trading_engine.settings = message.get("settings", {})
+                logger.info("Bot started")
                 self.show_notification('XAU Bot', 'Auto-trading STARTED!')
             elif action == "stop":
-                self.trading_engine.is_bot_active = False
+                if self.trading_engine:
+                    self.trading_engine.is_bot_active = False
                 logger.info("Bot stopped")
                 self.show_notification('XAU Bot', 'Auto-trading STOPPED')
                 
         elif msg_type == "close_trade":
-            data = message.get("data", {})
-            result = self.trading_engine.close_trade(data.get("ticket"), data.get("lot_size"))
-            if result:
-                await self.send_message("trade_closed", result)
+            if self.trading_engine:
+                data = message.get("data", {})
+                result = self.trading_engine.close_trade(data.get("ticket"), data.get("lot_size"))
+                if result:
+                    await self.send_message("trade_closed", result)
     
     def run(self):
         """Main entry point"""
@@ -511,15 +544,17 @@ class MT5BridgeApp:
         if not self.config.get('terminal_id'):
             self.show_config_wizard()
         
-        # Create and run system tray
+        # Try to create system tray
         icon = self.create_tray_icon()
         
-        # Auto-start if configured
-        if self.config.get('auto_start'):
-            self.on_start()
-        
-        # Run the icon (this blocks)
-        icon.run()
+        if icon:
+            # Auto-start if configured
+            if self.config.get('auto_start'):
+                self.on_start()
+            icon.run()
+        else:
+            # No tray support - run directly
+            self.run_bridge()
 
 
 def main():
