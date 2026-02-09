@@ -1,15 +1,14 @@
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import os
+import hashlib
+import secrets
 from models.user import User, UserCreate, UserRole, SubscriptionTierEnum
 import logging
 
 logger = logging.getLogger(__name__)
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 class AuthService:
     def __init__(self, db: AsyncIOMotorDatabase):
