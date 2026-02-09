@@ -1,12 +1,12 @@
 {
     "terminal_id": "",
     "bridge_token": "",
-    "server_url": "wss://your-server.com/api/ws/bridge",
-    "mt5_login": "261865470",
+    "server_url": "wss://ai-trade-bot-21.preview.emergentagent.com/api/ws/bridge",
+    "mt5_login": 261865470,
     "mt5_password": "Mohyuddin@1107",
     "mt5_server": "Exness-MT5Trial16",
     "symbol": "XAUUSD",
     "timeframe": "M15",
-    "auto_start": false,
-    "minimize_to_tray": true
+    "auto_connect": true,
+    "first_run": true
 }
