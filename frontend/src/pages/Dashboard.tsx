@@ -423,6 +423,105 @@ const Dashboard = () => {
           </div>
         </div>
 
+        {/* AI Analysis Card */}
+        <div className="glass-card-gold p-4 md:p-6 rounded-2xl">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold flex items-center gap-2">
+              <Brain className="w-4 h-4 text-primary" />
+              AI Market Analysis
+            </h3>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={loadAIAnalysis}
+              disabled={isAnalyzing}
+            >
+              {isAnalyzing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              Analyze
+            </Button>
+          </div>
+          
+          {aiAnalysis ? (
+            <div className="space-y-4">
+              {/* Confluence Score */}
+              <div className="flex items-center gap-4">
+                <div className="flex-1">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm text-muted-foreground">Confluence Score</span>
+                    <span className="text-lg font-bold">{aiAnalysis.confluence_score || 0}/10</span>
+                  </div>
+                  <div className="h-2 bg-secondary rounded-full overflow-hidden">
+                    <motion.div 
+                      initial={{ width: 0 }}
+                      animate={{ width: `${(aiAnalysis.confluence_score || 0) * 10}%` }}
+                      className={`h-full rounded-full ${
+                        aiAnalysis.confluence_score >= 6 ? 'bg-green' : 
+                        aiAnalysis.confluence_score >= 4 ? 'bg-primary' : 'bg-red'
+                      }`}
+                    />
+                  </div>
+                </div>
+                
+                {/* Recommendation Badge */}
+                <div className={`px-4 py-2 rounded-lg font-bold text-sm ${
+                  aiAnalysis.recommendation === 'BUY' ? 'bg-green/20 text-green' :
+                  aiAnalysis.recommendation === 'SELL' ? 'bg-red/20 text-red' :
+                  'bg-secondary text-muted-foreground'
+                }`}>
+                  {aiAnalysis.recommendation || 'WAIT'}
+                </div>
+              </div>
+              
+              {/* Confluence Factors */}
+              {aiAnalysis.confluence_factors && aiAnalysis.confluence_factors.length > 0 && (
+                <div>
+                  <p className="text-xs text-muted-foreground mb-2">Active Signals:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {aiAnalysis.confluence_factors.map((factor: string, i: number) => (
+                      <span key={i} className="text-xs px-2 py-1 rounded-full bg-primary/10 text-primary">
+                        {factor}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {/* Indicators */}
+              {aiAnalysis.indicators && (
+                <div className="grid grid-cols-4 gap-3 pt-3 border-t border-border/50">
+                  <div className="text-center">
+                    <p className="text-xs text-muted-foreground">RSI</p>
+                    <p className={`font-bold ${
+                      aiAnalysis.indicators.rsi < 30 ? 'text-green' :
+                      aiAnalysis.indicators.rsi > 70 ? 'text-red' : ''
+                    }`}>{aiAnalysis.indicators.rsi?.toFixed(1) || '-'}</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-muted-foreground">MACD</p>
+                    <p className={`font-bold ${
+                      aiAnalysis.indicators.macd_histogram > 0 ? 'text-green' : 'text-red'
+                    }`}>{aiAnalysis.indicators.macd_histogram?.toFixed(2) || '-'}</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-muted-foreground">ATR</p>
+                    <p className="font-bold">{aiAnalysis.indicators.atr?.toFixed(2) || '-'}</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-muted-foreground">Price</p>
+                    <p className="font-bold text-primary">${aiAnalysis.indicators.current_price?.toFixed(2) || '-'}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <Brain className="w-8 h-8 mx-auto mb-2 opacity-50" />
+              <p>Click "Analyze" to get AI market analysis</p>
+              <p className="text-xs mt-1">Requires MT5 Bridge connection</p>
+            </div>
+          )}
+        </div>
+
         {/* Trade Log */}
         <div className="glass-card p-4 md:p-6 rounded-2xl">
           <Tabs defaultValue="open" className="w-full">
