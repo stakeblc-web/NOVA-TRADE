@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -12,7 +12,6 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuth } from '@/contexts/AuthContext';
-import { useSimulatedPrice } from '@/hooks/useSimulatedPrice';
 import { GlassCard } from '@/components/GlassCard';
 import { useToast } from '@/hooks/use-toast';
 import api from '@/services/api';
@@ -34,7 +33,10 @@ const Dashboard = () => {
   const { user, signOut, subscriptionActive, subscriptionMessage } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { currentPrice, priceHistory, change, changePercent } = useSimulatedPrice();
+  
+  // WebSocket ref
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   
   // State
   const [terminals, setTerminals] = useState<any[]>([]);
@@ -48,8 +50,144 @@ const Dashboard = () => {
   const [isBotStarting, setIsBotStarting] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<any>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  
+  // Real-time state from WebSocket
+  const [wsConnected, setWsConnected] = useState(false);
+  const [bridgeConnected, setBridgeConnected] = useState(false);
+  const [currentPrice, setCurrentPrice] = useState(2650.00);
+  const [priceHistory, setPriceHistory] = useState<{time: string; price: number}[]>([]);
+  const [accountInfo, setAccountInfo] = useState({ balance: 0, equity: 0, margin: 0, freeMargin: 0 });
+  const [lastHeartbeat, setLastHeartbeat] = useState<Date | null>(null);
 
-  // Load data
+  // Connect to WebSocket
+  const connectWebSocket = useCallback(() => {
+    const token = localStorage.getItem('xau_token');
+    if (!token) return;
+    
+    const wsUrl = `${import.meta.env.REACT_APP_BACKEND_URL?.replace('https', 'wss').replace('http', 'ws')}/api/ws/user/${token}`;
+    
+    try {
+      wsRef.current = new WebSocket(wsUrl);
+      
+      wsRef.current.onopen = () => {
+        console.log('WebSocket connected');
+        setWsConnected(true);
+      };
+      
+      wsRef.current.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        handleWebSocketMessage(data);
+      };
+      
+      wsRef.current.onerror = (error) => {
+        console.error('WebSocket error:', error);
+      };
+      
+      wsRef.current.onclose = () => {
+        console.log('WebSocket disconnected');
+        setWsConnected(false);
+        
+        // Reconnect after 3 seconds
+        reconnectTimeoutRef.current = setTimeout(() => {
+          connectWebSocket();
+        }, 3000);
+      };
+    } catch (error) {
+      console.error('WebSocket connection failed:', error);
+    }
+  }, []);
+
+  const handleWebSocketMessage = useCallback((data: any) => {
+    switch (data.type) {
+      case 'connected':
+        // Initial connection - check terminal statuses
+        if (data.terminals) {
+          const connected = data.terminals.find((t: any) => t.connected);
+          if (connected) {
+            setBridgeConnected(true);
+          }
+        }
+        break;
+        
+      case 'bridge_connected':
+        setBridgeConnected(true);
+        toast({ title: '✓ Bridge Connected', description: 'MT5 bridge is now online!' });
+        break;
+        
+      case 'bridge_disconnected':
+        setBridgeConnected(false);
+        toast({ title: '✗ Bridge Disconnected', description: 'MT5 bridge went offline', variant: 'destructive' });
+        break;
+        
+      case 'bridge_heartbeat':
+        setLastHeartbeat(new Date());
+        if (data.mt5_connected !== undefined) {
+          // Could track MT5 connection separately
+        }
+        break;
+        
+      case 'price_update':
+        if (data.data) {
+          setCurrentPrice(data.data.bid || data.data.ask);
+          setPriceHistory(prev => {
+            const newEntry = { time: new Date().toLocaleTimeString(), price: data.data.bid };
+            const updated = [...prev, newEntry].slice(-50);
+            return updated;
+          });
+        }
+        break;
+        
+      case 'account_update':
+        if (data.data) {
+          setAccountInfo({
+            balance: data.data.balance || 0,
+            equity: data.data.equity || 0,
+            margin: data.data.margin || 0,
+            freeMargin: data.data.free_margin || 0
+          });
+        }
+        break;
+        
+      case 'trade_update':
+        toast({ 
+          title: data.action === 'opened' ? '🚀 Trade Opened' : '✓ Trade Closed',
+          description: `${data.data?.type?.toUpperCase()} at $${data.data?.entry_price || data.data?.close_price}`
+        });
+        loadTerminalData(); // Refresh trades
+        break;
+        
+      case 'bridge_error':
+        toast({ title: 'Bridge Error', description: data.error, variant: 'destructive' });
+        break;
+        
+      case 'ping':
+        if (wsRef.current) {
+          wsRef.current.send(JSON.stringify({ type: 'pong' }));
+        }
+        break;
+    }
+  }, [toast]);
+
+  // Cleanup WebSocket on unmount
+  useEffect(() => {
+    return () => {
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+      }
+      if (wsRef.current) {
+        wsRef.current.close();
+      }
+    };
+  }, []);
+
+  // Connect WebSocket when authenticated
+  useEffect(() => {
+    if (user) {
+      connectWebSocket();
+    }
+  }, [user, connectWebSocket]);
+
+  // Load initial data
   useEffect(() => {
     if (!user) {
       navigate('/signin');
@@ -58,10 +196,11 @@ const Dashboard = () => {
     loadInitialData();
   }, [user]);
 
+  // Load terminal data periodically
   useEffect(() => {
     if (selectedTerminal) {
       loadTerminalData();
-      const interval = setInterval(loadTerminalData, 5000); // Refresh every 5s
+      const interval = setInterval(loadTerminalData, 10000); // Refresh every 10s (WebSocket handles real-time)
       return () => clearInterval(interval);
     }
   }, [selectedTerminal]);
@@ -97,6 +236,11 @@ const Dashboard = () => {
       setTradeHistory(history);
       setPerformance(perf);
       setUpcomingNews(news.events?.slice(0, 5) || []);
+      
+      // Update bridge connected from API status
+      if (status?.bridge_connected !== undefined) {
+        setBridgeConnected(status.bridge_connected);
+      }
     } catch (error) {
       console.error('Failed to load terminal data:', error);
     }
@@ -128,7 +272,6 @@ const Dashboard = () => {
         description: response.message
       });
       
-      // Refresh status
       await loadTerminalData();
     } catch (error: any) {
       toast({
@@ -142,15 +285,18 @@ const Dashboard = () => {
   };
 
   const terminal = terminals.find(t => t.id === selectedTerminal);
-  const balance = terminal?.account_balance || 10000;
-  const equity = terminal?.account_equity || balance;
-  const margin = terminal?.account_margin || 0;
-  const freeMargin = terminal?.free_margin || equity;
-  const isConnected = terminal?.connection_status === 'connected' || botStatus?.bridge_connected;
+  const balance = accountInfo.balance || terminal?.account_balance || 10000;
+  const equity = accountInfo.equity || terminal?.account_equity || balance;
+  const margin = accountInfo.margin || terminal?.account_margin || 0;
+  const freeMargin = accountInfo.freeMargin || terminal?.free_margin || equity;
   
   const dailyPnl = botStatus?.daily_stats?.pnl || 0;
   const currentSession = botStatus?.current_session || 'london';
   const tradingMode = botStatus?.trading_mode || 'normal';
+  
+  // Calculate price change
+  const change = priceHistory.length > 1 ? currentPrice - priceHistory[0].price : 0;
+  const changePercent = priceHistory.length > 1 ? ((change / priceHistory[0].price) * 100).toFixed(2) : '0.00';
 
   if (isLoading) {
     return (
@@ -193,11 +339,7 @@ const Dashboard = () => {
             <Crown className="w-5 h-5" />
             <span className="font-medium">{subscriptionMessage || 'Your subscription has expired'}</span>
           </div>
-          <Button 
-            size="sm" 
-            variant="secondary"
-            onClick={() => navigate('/pricing')}
-          >
+          <Button size="sm" variant="secondary" onClick={() => navigate('/pricing')}>
             Upgrade Now
           </Button>
         </motion.div>
@@ -228,17 +370,24 @@ const Dashboard = () => {
               </span>
             </div>
             
-            {/* Connection Status */}
-            <div className={`flex items-center gap-1.5 px-2 py-1 rounded-full ${isConnected ? 'bg-green/10' : 'bg-red/10'}`}>
-              {isConnected ? (
-                <Wifi className="w-3 h-3 text-green" />
+            {/* REAL-TIME Connection Status */}
+            <motion.div 
+              animate={{ scale: bridgeConnected ? [1, 1.1, 1] : 1 }}
+              transition={{ duration: 0.5 }}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full ${bridgeConnected ? 'bg-green/20' : 'bg-red/20'}`}
+            >
+              {bridgeConnected ? (
+                <>
+                  <Wifi className="w-3.5 h-3.5 text-green animate-pulse" />
+                  <span className="text-xs font-medium text-green">CONNECTED</span>
+                </>
               ) : (
-                <WifiOff className="w-3 h-3 text-red" />
+                <>
+                  <WifiOff className="w-3.5 h-3.5 text-red" />
+                  <span className="text-xs font-medium text-red">DISCONNECTED</span>
+                </>
               )}
-              <span className={`text-xs ${isConnected ? 'text-green' : 'text-red'}`}>
-                {isConnected ? 'Connected' : 'Disconnected'}
-              </span>
-            </div>
+            </motion.div>
           </div>
           
           <div className="flex items-center gap-2 md:gap-4">
@@ -267,9 +416,21 @@ const Dashboard = () => {
         >
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
             <div className="flex-1">
-              <p className="text-sm text-muted-foreground mb-1">XAU/USD Live Price</p>
+              <div className="flex items-center gap-2 mb-1">
+                <p className="text-sm text-muted-foreground">XAU/USD Live Price</p>
+                {bridgeConnected && (
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-green/20 text-green">LIVE</span>
+                )}
+              </div>
               <div className="flex items-baseline gap-3 flex-wrap">
-                <span className="text-3xl md:text-4xl font-bold gold-gradient-text">${currentPrice.toFixed(2)}</span>
+                <motion.span 
+                  key={currentPrice}
+                  initial={{ scale: 1.1 }}
+                  animate={{ scale: 1 }}
+                  className="text-3xl md:text-4xl font-bold gold-gradient-text"
+                >
+                  ${currentPrice.toFixed(2)}
+                </motion.span>
                 <span className={`flex items-center gap-1 text-sm font-medium ${change >= 0 ? 'text-green' : 'text-red'}`}>
                   {change >= 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
                   {change >= 0 ? '+' : ''}{change.toFixed(2)} ({changePercent}%)
@@ -297,7 +458,7 @@ const Dashboard = () => {
             
             <motion.button
               onClick={handleBotControl}
-              disabled={isBotStarting || !isConnected}
+              disabled={isBotStarting || !bridgeConnected}
               whileTap={{ scale: 0.95 }}
               className={`flex items-center gap-3 px-6 md:px-8 py-3 rounded-xl font-bold text-base md:text-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                 botStatus?.bot_active
@@ -314,7 +475,7 @@ const Dashboard = () => {
             </motion.button>
           </div>
           
-          {!isConnected && (
+          {!bridgeConnected && (
             <motion.div 
               initial={{ opacity: 0 }} 
               animate={{ opacity: 1 }} 
@@ -322,6 +483,9 @@ const Dashboard = () => {
             >
               <AlertTriangle className="w-4 h-4 text-red" />
               <span className="text-sm text-red">MT5 Bridge not connected. Please run the bridge application on your Windows PC.</span>
+              <Button variant="outline" size="sm" className="ml-auto" onClick={() => navigate('/connect-terminal')}>
+                Download Bridge
+              </Button>
             </motion.div>
           )}
         </motion.div>
@@ -351,9 +515,10 @@ const Dashboard = () => {
             <h3 className="font-semibold mb-4 flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-primary" /> 
               Price Chart
+              {bridgeConnected && <span className="text-xs px-2 py-0.5 rounded-full bg-green/20 text-green ml-2">LIVE</span>}
             </h3>
             <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={priceHistory}>
+              <AreaChart data={priceHistory.length > 0 ? priceHistory : [{ time: 'Now', price: currentPrice }]}>
                 <defs>
                   <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="hsl(45 100% 50%)" stopOpacity={0.3} />
@@ -434,16 +599,15 @@ const Dashboard = () => {
               variant="outline" 
               size="sm" 
               onClick={loadAIAnalysis}
-              disabled={isAnalyzing}
+              disabled={isAnalyzing || !bridgeConnected}
             >
               {isAnalyzing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-              Analyze
+              <span className="ml-2">Analyze</span>
             </Button>
           </div>
           
           {aiAnalysis ? (
             <div className="space-y-4">
-              {/* Confluence Score */}
               <div className="flex items-center gap-4">
                 <div className="flex-1">
                   <div className="flex items-center justify-between mb-2">
@@ -462,7 +626,6 @@ const Dashboard = () => {
                   </div>
                 </div>
                 
-                {/* Recommendation Badge */}
                 <div className={`px-4 py-2 rounded-lg font-bold text-sm ${
                   aiAnalysis.recommendation === 'BUY' ? 'bg-green/20 text-green' :
                   aiAnalysis.recommendation === 'SELL' ? 'bg-red/20 text-red' :
@@ -472,7 +635,6 @@ const Dashboard = () => {
                 </div>
               </div>
               
-              {/* Confluence Factors */}
               {aiAnalysis.confluence_factors && aiAnalysis.confluence_factors.length > 0 && (
                 <div>
                   <p className="text-xs text-muted-foreground mb-2">Active Signals:</p>
@@ -486,7 +648,6 @@ const Dashboard = () => {
                 </div>
               )}
               
-              {/* Indicators */}
               {aiAnalysis.indicators && (
                 <div className="grid grid-cols-4 gap-3 pt-3 border-t border-border/50">
                   <div className="text-center">
@@ -517,7 +678,7 @@ const Dashboard = () => {
             <div className="text-center py-8 text-muted-foreground">
               <Brain className="w-8 h-8 mx-auto mb-2 opacity-50" />
               <p>Click "Analyze" to get AI market analysis</p>
-              <p className="text-xs mt-1">Requires MT5 Bridge connection</p>
+              <p className="text-xs mt-1">{bridgeConnected ? 'Ready to analyze' : 'Requires MT5 Bridge connection'}</p>
             </div>
           )}
         </div>
