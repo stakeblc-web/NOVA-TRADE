@@ -336,9 +336,6 @@ metadata:
 
 test_plan:
   current_focus:
-    - "MT5 Bridge Download API"
-    - "MT5 Terminal Connection API"
-    - "Bot Control API (Start/Stop)"
     - "WebSocket endpoints"
     - "Connect Terminal Page"
     - "Trading Dashboard"
