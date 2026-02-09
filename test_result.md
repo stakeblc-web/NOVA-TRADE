@@ -306,10 +306,10 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Health check endpoint"
-    - "User Registration API"
-    - "User Login API"
-    - "Subscription Tiers API"
+    - "MT5 Terminal Connection API"
+    - "Bot Control API (Start/Stop)"
+    - "Admin Users Management API"
+    - "WebSocket endpoints"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
