@@ -154,8 +154,8 @@ async def update_user(user_id: str, updates: UserStatusUpdate,
 @router.post("/users/{user_id}/reset-password", response_model=dict)
 async def reset_user_password(user_id: str, admin: User = Depends(require_admin)):
     """Reset user password (generates temporary password)"""
-    from services.auth import AuthService
     import secrets
+    import hashlib
     
     user = await db.users.find_one({"id": user_id})
     if not user:
@@ -164,9 +164,10 @@ async def reset_user_password(user_id: str, admin: User = Depends(require_admin)
     # Generate temporary password
     temp_password = secrets.token_urlsafe(8)
     
-    from passlib.context import CryptContext
-    pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-    hashed = pwd_context.hash(temp_password)
+    # Hash password
+    salt = secrets.token_hex(16)
+    password_hash = hashlib.sha256((salt + temp_password).encode()).hexdigest()
+    hashed = f"{salt}:{password_hash}"
     
     await db.users.update_one(
         {"id": user_id},
