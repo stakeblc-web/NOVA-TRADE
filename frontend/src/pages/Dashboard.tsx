@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   TrendingUp, TrendingDown, Wallet, BarChart3, Shield, Power, LogOut, 
   Activity, DollarSign, Target, AlertTriangle, Settings, Bell, 
-  Wifi, WifiOff, Clock, Zap, ChevronRight, RefreshCw, Crown
+  Wifi, WifiOff, Clock, Zap, ChevronRight, RefreshCw, Crown, Brain
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
