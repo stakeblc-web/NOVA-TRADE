@@ -39,7 +39,7 @@ news_scraper = NewsScraperService()
 performance_service = PerformanceService(db)
 
 # Import routes
-from routes import auth, terminals, trading, admin, subscriptions, websocket
+from routes import auth, terminals, trading, admin, subscriptions, websocket, downloads
 
 # Set up route dependencies
 auth.set_auth_service(auth_service)
