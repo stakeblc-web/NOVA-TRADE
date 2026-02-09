@@ -102,6 +102,19 @@ const Dashboard = () => {
     }
   };
 
+  const loadAIAnalysis = async () => {
+    if (!selectedTerminal) return;
+    setIsAnalyzing(true);
+    try {
+      const analysis = await api.getAIAnalysis(selectedTerminal);
+      setAiAnalysis(analysis);
+    } catch (error) {
+      console.error('Failed to load AI analysis:', error);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
   const handleBotControl = async () => {
     if (!selectedTerminal) return;
     
