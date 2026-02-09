@@ -216,10 +216,25 @@ const ConnectTerminal = () => {
                     </div>
                   </div>
                   
-                  <Button className="w-full" variant="outline">
-                    <Download className="w-4 h-4 mr-2" />
+                  <a 
+                    href="/XAUBot_MT5_Bridge.zip" 
+                    download
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-primary text-primary hover:bg-primary/10 transition-colors"
+                  >
+                    <Download className="w-4 h-4" />
                     Download MT5 Bridge (Windows)
-                  </Button>
+                  </a>
+                  
+                  <div className="text-xs text-muted-foreground space-y-1 p-3 bg-secondary/30 rounded-lg">
+                    <p className="font-medium">Quick Setup:</p>
+                    <ol className="list-decimal list-inside space-y-1">
+                      <li>Extract the ZIP file</li>
+                      <li>Install Python 3.10+ from python.org</li>
+                      <li>Run: <code className="bg-background px-1 rounded">pip install -r requirements.txt</code></li>
+                      <li>Run: <code className="bg-background px-1 rounded">python mt5_bridge_app.py</code></li>
+                      <li>Enter your Terminal ID and Token when prompted</li>
+                    </ol>
+                  </div>
                 </div>
                 
                 <div className="space-y-3">
