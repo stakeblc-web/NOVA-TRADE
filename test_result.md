@@ -276,6 +276,9 @@ frontend:
       - working: "NA"
         agent: "main"
         comment: "MT5 terminal connection wizard with bridge info"
+      - working: "NA"
+        agent: "main"
+        comment: "FIXED: Complete rewrite of ConnectTerminal.tsx - now shows 'Already Connected' state when terminal exists, displays real-time bridge connection status via WebSocket, provides disconnect option, and download bridge button"
 
   - task: "Trading Dashboard"
     implemented: true
@@ -288,6 +291,9 @@ frontend:
       - working: "NA"
         agent: "main"
         comment: "Full dashboard with price chart, bot control, trade log"
+      - working: "NA"
+        agent: "main"
+        comment: "FIXED: Dashboard now uses WebSocket for real-time connection status. Shows CONNECTED/DISCONNECTED badge, handles bridge_connected/bridge_disconnected/bridge_heartbeat messages, live price updates"
 
   - task: "Admin Dashboard"
     implemented: true
