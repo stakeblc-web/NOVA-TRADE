@@ -327,10 +327,12 @@ metadata:
 
 test_plan:
   current_focus:
+    - "MT5 Bridge Download API"
     - "MT5 Terminal Connection API"
     - "Bot Control API (Start/Stop)"
-    - "Admin Users Management API"
     - "WebSocket endpoints"
+    - "Connect Terminal Page"
+    - "Trading Dashboard"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
